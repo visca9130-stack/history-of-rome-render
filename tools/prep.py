@@ -82,18 +82,29 @@ for x in shots:
 # ---- 4. music (OpenMontage pixabay_music) ----
 sys.path.insert(0, OM)
 music, mtrack = [], None
+M = A['music']
+if M.get('url'):
+    try:
+        src = f'{W}/music_dl' + os.path.splitext(M['url'].split('?')[0])[1]
+        run(['curl', '-sSL', '--fail', '--retry', '4', '--retry-delay', '6', '-A', UA, '-o', src, M['url']])
+        run(['ffmpeg', '-v', 'error', '-y', '-ss', str(M.get('start_seconds', 0)), '-i', src, '-ar', '48000', '-ac', '2', '-c:a', 'libmp3lame', '-b:a', '192k', f'{W}/music_src.mp3'])
+        mtrack = {k: M.get(k) for k in ('title', 'artist', 'license', 'source')}
+    except Exception as e:
+        warn.append(f'music url failed: {str(e)[:200]}')
 try:
+    if mtrack: raise StopIteration
     from tools.audio.pixabay_music import PixabayMusic
-    M = A['music']
     for q in [M['query']] + M.get('fallback_queries', []):
         r = PixabayMusic().execute({'query': q, 'min_duration': M['min_duration'], 'max_duration': M['max_duration'], 'output_path': f'{W}/music_src.mp3'})
         if r.success:
             mtrack = {'title': r.data.get('track_title'), 'artist': r.data.get('artist'), 'query': q, 'license': r.data.get('license')}; break
         warn.append(f'music query failed: {q}: {str(r.error)[:160]}')
+except StopIteration:
+    pass
 except Exception as e:
     warn.append(f'music error: {str(e)[:300]}')
 if mtrack:
-    run(['ffmpeg', '-v', 'error', '-y', '-i', f'{W}/music_src.mp3', '-ar', '48000', '-ac', '2', '-c:a', 'libmp3lame', '-b:a', '192k', f'{P}/music/bed.mp3'])
+    run(['ffmpeg', '-v', 'error', '-y', '-i', f'{W}/music_src.mp3', '-t', str(total / FPS + 2), '-ar', '48000', '-ac', '2', '-c:a', 'libmp3lame', '-b:a', '192k', f'{P}/music/bed.mp3'])
     mtrack['seconds'] = dur(f'{P}/music/bed.mp3')
     last = S['sections'][-1]['id']; vend = voice[-1]['from'] + math.ceil(vdur[last] * FPS)
     v, vc = ED.get('music_volume', 0.16), ED.get('music_volume_clear', 0.4)
